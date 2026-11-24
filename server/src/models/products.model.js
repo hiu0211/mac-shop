@@ -21,7 +21,7 @@ const modelProduct = new Schema(
           key: { type: String },
           label: { type: String },
           value: { type: Schema.Types.Mixed },
-        },
+        }, 
       ],
       default: [],
     },
