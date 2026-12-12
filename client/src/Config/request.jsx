@@ -228,8 +228,8 @@ export const requestGetProducts = async (limit = 8) => {
     return res.data;
 };
 
-export const requestGetProductById = async (id) => {
-    const res = await request.get(`/api/product`, { params: { id } });
+export const requestGetProductById = async (id, config = {}) => {
+    const res = await request.get(`/api/product`, { ...config, params: { id } });
     return res.data;
 };
 
@@ -238,8 +238,32 @@ export const requestFilterProduct = async (params = {}) => {
     return res.data;
 };
 
-export const requestCompareProduct = async (productId1, productId2) => {
-    const res = await request.post('/compare-product', { productId1, productId2 });
+const buildComparePayload = (productId1, productId2, { needs, budget } = {}) => {
+    const payload = { productId1, productId2 };
+
+    if (Array.isArray(needs) && needs.length > 0) {
+        payload.needs = needs;
+    }
+
+    if (budget !== undefined && budget !== null && budget !== '') {
+        const numericBudget = Number(budget);
+        if (Number.isFinite(numericBudget) && numericBudget > 0) {
+            payload.budget = numericBudget;
+        }
+    }
+
+    return payload;
+};
+
+export const requestCompareProduct = async (productId1, productId2, { needs, budget } = {}, config = {}) => {
+    const payload = buildComparePayload(productId1, productId2, { needs, budget });
+    const res = await request.post('/compare-product', payload, config);
+    return res.data;
+};
+
+export const requestCompareSpecs = async (productId1, productId2, { needs, budget } = {}, config = {}) => {
+    const payload = buildComparePayload(productId1, productId2, { needs, budget });
+    const res = await request.post('/compare-product/specs', payload, config);
     return res.data;
 };
 

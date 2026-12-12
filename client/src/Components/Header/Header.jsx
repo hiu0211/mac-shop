@@ -277,23 +277,39 @@ function Header() {
                                             <h4>Hãng sản xuất</h4>
                                             <div className={cx('filter-grid')}>
                                                 {brands
-                                                    .filter(brand => hoveredCat.brands ? hoveredCat.brands.includes(brand.name) : true)
-                                                    .map(brand => (
-                                                    <Link to={`/category?brand=${brand.name}&category=${hoveredCat._id}`} key={brand._id} className={cx('filter-item')} onClick={() => setIsCatOpen(false)}>
-                                                        {brand.name}
-                                                    </Link>
-                                                ))}
+                                                    .filter((brand) =>
+                                                        Array.isArray(hoveredCat.brands)
+                                                            ? hoveredCat.brands.some(
+                                                                  (b) =>
+                                                                      String(b || '').trim().toLowerCase() ===
+                                                                      String(brand.name || '').trim().toLowerCase(),
+                                                              )
+                                                            : true,
+                                                    )
+                                                    .map((brand) => (
+                                                        <Link
+                                                            to={`/category?brand=${encodeURIComponent(brand.name)}&category=${hoveredCat._id}`}
+                                                            key={brand._id}
+                                                            className={cx('filter-item')}
+                                                            onClick={() => {
+                                                                setIsCatOpen(false);
+                                                                setHoveredCat(null);
+                                                            }}
+                                                        >
+                                                            {brand.name}
+                                                        </Link>
+                                                    ))}
                                             </div>
                                         </div>
                                         <div className={cx('filter-section')}>
                                             <h4>Phân khúc giá</h4>
                                             <div className={cx('filter-grid')}>
-                                                <Link to={`/category?priceRange=[0,2000000]&category=${hoveredCat._id}`} className={cx('filter-item')} onClick={() => setIsCatOpen(false)}>Dưới 2 triệu</Link>
-                                                <Link to={`/category?priceRange=[2000000,4000000]&category=${hoveredCat._id}`} className={cx('filter-item')} onClick={() => setIsCatOpen(false)}>Từ 2 - 4 triệu</Link>
-                                                <Link to={`/category?priceRange=[4000000,7000000]&category=${hoveredCat._id}`} className={cx('filter-item')} onClick={() => setIsCatOpen(false)}>Từ 4 - 7 triệu</Link>
-                                                <Link to={`/category?priceRange=[7000000,13000000]&category=${hoveredCat._id}`} className={cx('filter-item')} onClick={() => setIsCatOpen(false)}>Từ 7 - 13 triệu</Link>
-                                                <Link to={`/category?priceRange=[13000000,20000000]&category=${hoveredCat._id}`} className={cx('filter-item')} onClick={() => setIsCatOpen(false)}>Từ 13 - 20 triệu</Link>
-                                                <Link to={`/category?priceRange=[20000000,100000000]&category=${hoveredCat._id}`} className={cx('filter-item')} onClick={() => setIsCatOpen(false)}>Trên 20 triệu</Link>
+                                                <Link to={`/category?priceRange=[0,2000000]&category=${hoveredCat._id}`} className={cx('filter-item')} onClick={() => { setIsCatOpen(false); setHoveredCat(null); }}>Dưới 2 triệu</Link>
+                                                <Link to={`/category?priceRange=[2000000,4000000]&category=${hoveredCat._id}`} className={cx('filter-item')} onClick={() => { setIsCatOpen(false); setHoveredCat(null); }}>Từ 2 - 4 triệu</Link>
+                                                <Link to={`/category?priceRange=[4000000,7000000]&category=${hoveredCat._id}`} className={cx('filter-item')} onClick={() => { setIsCatOpen(false); setHoveredCat(null); }}>Từ 4 - 7 triệu</Link>
+                                                <Link to={`/category?priceRange=[7000000,13000000]&category=${hoveredCat._id}`} className={cx('filter-item')} onClick={() => { setIsCatOpen(false); setHoveredCat(null); }}>Từ 7 - 13 triệu</Link>
+                                                <Link to={`/category?priceRange=[13000000,20000000]&category=${hoveredCat._id}`} className={cx('filter-item')} onClick={() => { setIsCatOpen(false); setHoveredCat(null); }}>Từ 13 - 20 triệu</Link>
+                                                <Link to={`/category?priceRange=[20000000,100000000]&category=${hoveredCat._id}`} className={cx('filter-item')} onClick={() => { setIsCatOpen(false); setHoveredCat(null); }}>Trên 20 triệu</Link>
                                             </div>
                                         </div>
                                     </div>

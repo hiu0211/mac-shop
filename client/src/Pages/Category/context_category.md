@@ -13,8 +13,9 @@ Hệ thống Danh mục (Category) phục vụ 2 mục đích chính:
 
 ### 1.2 Các thành phần chính và mối liên hệ
 1. **Frontend Client Component (`Category.jsx`)**:
-   - Hiển thị danh sách sản phẩm đã được lọc theo danh mục, thương hiệu, khoảng giá.
-   - Nhận tham số danh mục từ URL (`?category=...`), tự động đồng bộ filters và fetch sản phẩm tương ứng.
+   - Tải danh sách danh mục active (`requestGetCategories`) và thương hiệu active (`requestGetBrands`).
+   - Hiển thị rõ danh mục đang chọn trên Breadcrumb, thanh chọn danh mục (`category-strip`), thanh chọn hãng lọc theo danh mục (`brand-strip`) và chip bộ lọc đang áp dụng (`active-filters`).
+   - Đồng bộ hai chiều các tham số lọc (`category`, `brand`, `priceRange`, `pricedes`, `page`) với URL query string qua `useSearchParams`.
    - Cho phép chọn 2 sản phẩm để chuyển hướng qua trang So sánh (`/compare-product/...`).
 
 2. **Frontend Admin Component (`CategoryManagement.jsx`)**:
@@ -97,17 +98,18 @@ sequenceDiagram
 ---
 
 ### 3.2 Luồng Khách hàng Xem & Lọc Sản phẩm theo Danh mục
-- **Trigger**: User bấm vào một danh mục từ Menu, hoặc thay đổi các bộ lọc Khoảng giá (`Slider`), Thương hiệu (`Select`), Sắp xếp giá (`Select`), Chuyển trang (`Pagination`).
-- **Hàm FE xử lý**: `fetchProducts(nextFilters, page)` trong `Category.jsx`.
-- **API gọi**: `GET /api/filter-product?category=...&brand=...&minPrice=...&maxPrice=...&pricedes=...&page=...&limit=12`.
+- **Trigger**: User bấm trực tiếp vào một danh mục từ Menu Header (`?category=...`), hoặc thay đổi Bộ chọn Danh mục (`category-strip`), Thương hiệu (`brand-strip`), Khoảng giá (`Popover` / `Slider`), Sắp xếp giá (`Phổ biến`, `Giá Cao - Thấp`, `Giá Thấp - Cao`), hoặc Chuyển trang (`Pagination`).
+- **Hàm FE xử lý**: `filters` và `currentPage` được suy xuất trực tiếp từ `useSearchParams` trong `Category.jsx`; mỗi thao tác lọc cập nhật URL query params và kích hoạt `fetchProducts(filters, currentPage)` (có cơ chế `fetchRequestIdRef` chống race-condition khi đổi danh mục nhanh).
+- **API gọi**: `GET /api/filter-product?category=...&brand=...&minPrice=...&maxPrice=...&pricedes=...&page=...&limit=12` (`minPrice`/`maxPrice` chỉ gửi khi người dùng lọc theo khoảng giá).
 - **Hàm BE xử lý**: `controllerProducts.filterProduct` (trong `products.controller.js`).
 - **Logic xử lý**:
-  1. Tìm các sản phẩm trong DB thỏa mãn điều kiện `brand` và `category` (nếu khác `"all"`).
-  2. Format danh sách sản phẩm (`formatProductListOutput`), tính đơn giá thực tế `finalPrice` (dựa trên `priceDiscount` hoặc `price`).
-  3. Lọc tiếp theo khoảng giá `minPrice` và `maxPrice` (hoặc chuỗi `priceRange` legacy).
-  4. Sắp xếp danh sách theo `pricedes` (`"asc"`: giá thấp đến cao, `"desc"`: giá cao đến thấp).
-  5. Cắt mảng sản phẩm theo phân trang: `data.slice((page - 1) * limit, page * limit)`.
-- **Phản hồi FE**: Trả về `products`, `total`, `page`, `limit`. FE lưu state `dataProduct`, `totalProducts` và render danh sách `CardBody`.
+  1. Nếu `category` là `ObjectId` hợp lệ thì lọc trực tiếp theo `category`; nếu là chuỗi `slug` thì tra cứu `modelCategory.findOne({ slug })` (trả về danh sách rỗng nếu không tồn tại).
+  2. Lọc theo `brand` (case-insensitive regex) nếu khác `"all"`.
+  3. Format danh sách sản phẩm (`formatProductListOutput`), tính đơn giá thực tế `finalPrice` (dựa trên `priceDiscount` hoặc `price`).
+  4. Lọc tiếp theo khoảng giá `minPrice` và `maxPrice` (hoặc chuỗi `priceRange` legacy).
+  5. Sắp xếp danh sách theo `pricedes` (`"asc"`: giá thấp đến cao, `"desc"`: giá cao đến thấp).
+  6. Cắt mảng sản phẩm theo phân trang: `data.slice((page - 1) * limit, page * limit)`.
+- **Phản hồi FE**: Trả về `products`, `total`, `page`, `limit`. FE lưu state `dataProduct`, `totalProducts`, tắt `loading` và render danh sách `CardBody`.
 
 ---
 
@@ -215,15 +217,18 @@ sequenceDiagram
 
 ### 5.1 Trang Client Category (`Category.jsx`)
 
-| State Name | Kiểu dữ liệu | Ý nghĩa & Vai trò | Phụ thuộc / Cập nhật khi nào |
+| State / Derived Value | Kiểu dữ liệu | Ý nghĩa & Vai trò | Phụ thuộc / Cập nhật khi nào |
 | :--- | :--- | :--- | :--- |
-| `filters` | `Object` | Chứa các điều kiện lọc hiện tại: `{ priceRange, pricedes, brand, category }`. | Khởi tạo từ URL search params (`useEffect`). Cập nhật khi user thay đổi Slider, Select hoặc bấm Bỏ lọc. |
-| `dataProduct` | `Array` | Danh sách sản phẩm được BE trả về sau khi lọc. | Cập nhật sau khi hàm `fetchProducts` hoàn tất. |
-| `brands` | `Array` | Danh sách các thương hiệu active để hiển thị trong dropdown bộ lọc Hãng. | Cập nhật 1 lần duy nhất từ `fetchBrands()` khi mount trang. |
-| `currentPage` | `Number` | Trang hiện tại của danh sách sản phẩm. | Cập nhật khi người dùng chuyển trang trên `Pagination` hoặc khi đổi bộ lọc (reset về 1). |
-| `totalProducts` | `Number` | Tổng số sản phẩm thỏa mãn bộ lọc (dùng cho phân trang). | Cập nhật từ `res.metadata.total` của API `filterProduct`. |
-| `productCompare` | `Array` | Mảng chứa các ID sản phẩm được chọn để so sánh. | Cập nhật khi user chọn sản phẩm khi chế độ so sánh đang bật. |
-| `checkSelectCompare` | `Boolean` | Trạng thái bật/tắt chế độ chọn sản phẩm để so sánh. | Cập nhật khi bấm nút "So sánh" / "Bỏ so sánh". |
+| `filters` (derived) | `Object` | Chứa các điều kiện lọc hiện tại: `{ priceRange, pricedes, brand, category }`. | Suy xuất trực tiếp từ `useSearchParams` (`searchParams`). Cập nhật qua `setSearchParams` khi user đổi bộ lọc hoặc bấm xóa/bỏ chọn. |
+| `categories` | `Array` | Danh sách danh mục active kèm danh sách `brands` thuộc danh mục đó. | Fetch 1 lần khi mount từ `requestGetCategories()` để hiển thị tên danh mục, thanh chọn danh mục và lọc danh sách hãng phù hợp. |
+| `brands` | `Array` | Danh sách thương hiệu active từ `requestGetBrands({ active: true })`. | Fetch 1 lần khi mount; lọc theo `selectedCategory.brands` khi đang chọn một danh mục cụ thể. |
+| `dataProduct` | `Array` | Danh sách sản phẩm được BE trả về sau khi lọc. | Cập nhật sau khi hàm `fetchProducts` hoàn tất (có kiểm tra `fetchRequestIdRef` chống stale response). |
+| `loading` | `Boolean` | Trạng thái đang tải danh sách sản phẩm. | `true` trước khi gọi `requestFilterProduct`, `false` khi hoàn tất (tránh nhấp nháy Empty state). |
+| `metaLoaded` | `Boolean` | Đánh dấu đã tải xong metadata `categories` và `brands`. | Chuyển `true` sau khi `Promise.all` metadata hoàn tất. |
+| `currentPage` (derived) | `Number` | Trang hiện tại của danh sách sản phẩm. | Suy xuất từ URL param `page` (mặc định `1`); reset về `1` khi đổi bộ lọc. |
+| `totalProducts` | `Number` | Tổng số sản phẩm thỏa mãn bộ lọc (dùng cho phân trang & badge số lượng). | Cập nhật từ `res.metadata.total` của API `filterProduct`. |
+| `productCompare` | `Array` | Mảng chứa tối đa 2 ID sản phẩm khác nhau được chọn để so sánh. | Cập nhật khi user chọn sản phẩm khi chế độ so sánh đang bật; tự reset khi hủy chế độ so sánh. |
+| `checkSelectCompare` | `Boolean` | Trạng thái bật/tắt chế độ chọn sản phẩm để so sánh. | Cập nhật khi bấm nút "So sánh sản phẩm" / "Hủy". |
 
 ### 5.2 Trang Admin Category Management (`CategoryManagement.jsx`)
 
@@ -256,8 +261,9 @@ sequenceDiagram
 4. **In-memory Pagination & Filtering đối với API Filter Product**:
    - Trong `products.controller.js` -> `filterProduct`: BE query tất cả sản phẩm thỏa `brand` và `category` từ DB vào bộ nhớ Node.js (`let products = await modelProduct.find(query)`), sau đó mới thực hiện format giá discount, lọc theo khoảng giá `minPrice`/`maxPrice`, sắp xếp giá và cắt mảng phân trang bằng `.slice((page - 1) * limit, page * limit)`.
 
-5. **Đồng bộ Filter từ URL Query Params ở Client**:
-   - Khi khách hàng truy cập bằng link trực tiếp có chứa tham số (ví dụ `/category?brand=Apple&category=64f...`), `Category.jsx` trích xuất các tham số này từ `location.search`, thực hiện `JSON.parse` an toàn cho `priceRange` (có try-catch) để thiết lập state `filters` ban đầu.
+5. **Đồng bộ Filter hai chiều với URL Query Params ở Client**:
+   - Khi khách hàng bấm trực tiếp từ menu Danh mục (`/category?category=64f...`) hoặc link kèm brand/giá (`/category?brand=Apple&category=64f...`), `Category.jsx` đọc các tham số qua `useSearchParams` (kèm `JSON.parse` an toàn cho `priceRange`), hiển thị danh mục trên Breadcrumb, thanh danh mục và chip `Danh mục:` trong `Đang lọc theo:`.
+   - Mọi thao tác lọc hoặc bấm "Bỏ chọn tất cả" đều đồng bộ lại URL query string qua `setSearchParams`, đảm bảo không bị lệch state với URL khi bấm lại cùng danh mục từ Header hoặc điều hướng Back/Forward.
 
 ---
 
@@ -278,5 +284,5 @@ sequenceDiagram
    - **Hiện trạng**: `CategoriesController.delete` kiểm tra `modelProduct.exists({ category: category._id })`.
    - **Rủi ro**: Nếu trong quá trình phát triển trước đó có dữ liệu sản phẩm lưu `category` dưới dạng chuỗi String hoặc lệch kiểu dữ liệu, hàm `exists` có thể không phát hiện được, dẫn đến việc danh mục vẫn bị xóa dù còn sản phẩm liên kết.
 
-4. **Nút "Bỏ so sánh" trên UI `Category.jsx`**:
-   - Nút "So sánh" / "Bỏ so sánh" chỉ toggle state `checkSelectCompare` (ẩn/hiện checkbox trên sản phẩm), nhưng chưa có hàm xóa mảng `productCompare` khi người dùng bấm "Bỏ so sánh".
+4. **Nút "So sánh sản phẩm" / "Hủy" trên UI `Category.jsx`**:
+   - `handleToggleCompare` tự động xóa mảng `productCompare` khi người dùng bấm hủy chế độ so sánh, và `handleCompare` ngăn chọn trùng cùng một sản phẩm hoặc vượt quá 2 sản phẩm.

@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const { BadRequestError } = require("../core/error.response");
 const { OK } = require("../core/success.response");
 
@@ -767,7 +768,27 @@ class controllerProducts {
     }
 
     if (category && category !== "all") {
-      query.category = category;
+      const normalizedCategory = String(category).trim();
+      if (mongoose.Types.ObjectId.isValid(normalizedCategory)) {
+        query.category = normalizedCategory;
+      } else {
+        const categoryDoc = await modelCategory.findOne({ slug: normalizedCategory.toLowerCase() }).lean();
+        if (!categoryDoc) {
+          const page = Number(req.query.page) || 1;
+          const limit = Number(req.query.limit) || 12;
+          return new OK({
+            message: "Lọc sản phẩm thành công",
+            metadata: {
+              products: [],
+              total: 0,
+              page,
+              limit,
+              totalPages: 0,
+            },
+          }).send(res);
+        }
+        query.category = categoryDoc._id;
+      }
     }
 
     let products = await modelProduct.find(query);
