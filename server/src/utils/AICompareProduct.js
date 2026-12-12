@@ -1,9 +1,11 @@
+const crypto = require("crypto");
 const { GoogleGenerativeAI } = require("@google/generative-ai");
 require("dotenv").config();
 
 const modelProduct = require("../models/products.model");
 const modelCategory = require("../models/category.model");
 const modelProductType = require("../models/productType.model");
+const modelCompareCache = require("../models/compareCache.model");
 const {
   NEED_DESCRIPTIONS,
   SMARTPHONE_CRITERIA,
@@ -391,6 +393,25 @@ const mergeWinnersIntoSpecs = (evaluatedSpecs, aiWinners = {}) =>
     };
   });
 
+const buildSuccessResponse = ({ meta, evaluatedSpecs, validatedAI, categoryInfo, normalizedNeeds }) => {
+  const mergedSpecs = mergeWinnersIntoSpecs(evaluatedSpecs, validatedAI.winners);
+  const weighted =
+    categoryInfo.isSmartphone && validatedAI.scores
+      ? calculateWeightedScores(validatedAI.scores, normalizedNeeds)
+      : null;
+
+  return {
+    aiStatus: "ok",
+    meta,
+    keyDifferences: validatedAI.keyDifferences,
+    quickSummary: validatedAI.quickSummary,
+    scores: validatedAI.scores,
+    weighted,
+    specComparison: mergedSpecs,
+    verdict: validatedAI.verdict,
+  };
+};
+
 const buildFailedAIResponse = (meta, evaluatedSpecs) => ({
   aiStatus: "failed",
   meta,
@@ -405,6 +426,47 @@ const buildFailedAIResponse = (meta, evaluatedSpecs) => ({
   })),
   verdict: null,
 });
+
+const buildCacheKey = ({ productId1, productId2, product1, product2, needs = [], budget = null }) => {
+  const sortedNeeds = [...normalizeNeeds(needs)].sort();
+  const updatedAt1 = product1?.updatedAt ? new Date(product1.updatedAt).toISOString() : "";
+  const updatedAt2 = product2?.updatedAt ? new Date(product2.updatedAt).toISOString() : "";
+
+  const payload = JSON.stringify({
+    productId1: String(product1?._id || productId1),
+    productId2: String(product2?._id || productId2),
+    needs: sortedNeeds,
+    budget: budget ?? null,
+    updatedAt1,
+    updatedAt2,
+  });
+
+  return crypto.createHash("sha256").update(payload).digest("hex");
+};
+
+const readCompareCacheSafe = async (cacheKey) => {
+  try {
+    if (typeof modelCompareCache?.findOne !== "function") return null;
+    const cached = await modelCompareCache.findOne({ cacheKey });
+    return cached?.aiResult || null;
+  } catch (err) {
+    console.warn("[CompareCache] Read error:", err?.message || err);
+    return null;
+  }
+};
+
+const writeCompareCacheSafe = async (cacheKey, aiResult) => {
+  try {
+    if (typeof modelCompareCache?.findOneAndUpdate !== "function") return;
+    await modelCompareCache.findOneAndUpdate(
+      { cacheKey },
+      { $set: { cacheKey, aiResult, createdAt: new Date() } },
+      { upsert: true }
+    );
+  } catch (err) {
+    console.warn("[CompareCache] Write error:", err?.message || err);
+  }
+};
 
 async function getCompareSpecs(productId1, productId2, { needs = [], budget = null } = {}) {
   const normalizedNeeds = normalizeNeeds(needs);
@@ -426,6 +488,38 @@ async function compareProducts(productId1, productId2, { needs = [], budget = nu
 
   const aiSpecRows = evaluatedSpecs.filter((s) => s.needsAI);
   const aiOnlyKeys = new Set(aiSpecRows.map((s) => s.key));
+
+  const cacheKey = buildCacheKey({
+    productId1,
+    productId2,
+    product1,
+    product2,
+    needs: normalizedNeeds,
+    budget,
+  });
+
+  const cachedAI = await readCompareCacheSafe(cacheKey);
+  if (cachedAI) {
+    const validatedCached = validateAIResponse(cachedAI, {
+      product1,
+      product2,
+      categoryInfo,
+      aiOnlyKeys,
+    });
+
+    if (validatedCached) {
+      console.log(`[CompareCache] HIT: ${cacheKey}`);
+      return buildSuccessResponse({
+        meta,
+        evaluatedSpecs,
+        validatedAI: validatedCached,
+        categoryInfo,
+        normalizedNeeds,
+      });
+    }
+  }
+
+  console.log(`[CompareCache] MISS: ${cacheKey}`);
 
   try {
     const prompt = buildPrompt({
@@ -459,22 +553,15 @@ async function compareProducts(productId1, productId2, { needs = [], budget = nu
       return buildFailedAIResponse(meta, evaluatedSpecs);
     }
 
-    const mergedSpecs = mergeWinnersIntoSpecs(evaluatedSpecs, validatedAI.winners);
-    const weighted =
-      categoryInfo.isSmartphone && validatedAI.scores
-        ? calculateWeightedScores(validatedAI.scores, normalizedNeeds)
-        : null;
+    await writeCompareCacheSafe(cacheKey, validatedAI);
 
-    return {
-      aiStatus: "ok",
+    return buildSuccessResponse({
       meta,
-      keyDifferences: validatedAI.keyDifferences,
-      quickSummary: validatedAI.quickSummary,
-      scores: validatedAI.scores,
-      weighted,
-      specComparison: mergedSpecs,
-      verdict: validatedAI.verdict,
-    };
+      evaluatedSpecs,
+      validatedAI,
+      categoryInfo,
+      normalizedNeeds,
+    });
   } catch (error) {
     console.error("Lỗi khi gọi hoặc parse Gemini AI:", error?.message || error);
     return buildFailedAIResponse(meta, evaluatedSpecs);
@@ -487,6 +574,7 @@ module.exports = {
   buildSpecComparison,
   buildSpecsForPrompt,
   buildMeta,
+  buildCacheKey,
   getEffectivePrice,
   validateScores,
   validateAIResponse,
