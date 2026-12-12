@@ -13,8 +13,8 @@ app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
 
 const connectDB = require("./config/ConnectDB");
 const routes = require("./routes/index");
+const compareRoutes = require("./routes/compare.routes");
 const { askQuestion } = require("./utils/Chatbot");
-const { compareProducts } = require("./utils/AICompareProduct");
 
 app.use(express.static(path.join(__dirname, "../src")));
 app.use(cookiesParser());
@@ -23,6 +23,7 @@ app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
 routes(app);
+app.use(compareRoutes);
 
 connectDB();
 
@@ -37,12 +38,6 @@ app.use((err, req, res, next) => {
 app.post("/chat", async (req, res) => {
   const { question } = req.body;
   const data = await askQuestion(question);
-  return res.status(200).json(data);
-});
-
-app.post("/compare-product", async (req, res) => {
-  const { productId1, productId2 } = req.body;
-  const data = await compareProducts(productId1, productId2);
   return res.status(200).json(data);
 });
 
