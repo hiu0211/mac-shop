@@ -1,6 +1,6 @@
 import classNames from 'classnames/bind';
 import axios from 'axios';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import Header from '../../Components/Header/Header';
 import {
@@ -72,8 +72,6 @@ function CompareProduct() {
     const [onlyDifferences, setOnlyDifferences] = useState(false);
     const [collapsedGroups, setCollapsedGroups] = useState({});
 
-    const compareRef = useRef(null);
-
     useEffect(() => {
         setDraftNeeds(appliedNeeds);
         setDraftBudget(appliedBudget ? String(appliedBudget) : '');
@@ -101,7 +99,7 @@ function CompareProduct() {
         };
 
         fetchProducts();
-        compareRef.current?.scrollIntoView({ behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
 
         return () => {
             cancelled = true;
@@ -267,7 +265,7 @@ function CompareProduct() {
                     <ProductSummary product={product2} />
                 </div>
 
-                <div className={cx('compare-list')} ref={compareRef}>
+                <div className={cx('compare-list')}>
                     <div className={cx('container')}>
                         <NeedsSelector
                             selectedNeeds={draftNeeds}
@@ -348,7 +346,7 @@ function CompareProduct() {
                                                 <div className={cx('applied-needs-tags')}>
                                                     {compare.weighted.needsApplied?.map((needId) => (
                                                         <span key={needId} className={cx('applied-need-tag')}>
-                                                            {needId === 'balanced' ? 'Cân bằng (mặc định)' : NEED_LABEL_MAP[needId] || needId}
+                                                            {needId === 'balanced' ? 'Cân bằng' : NEED_LABEL_MAP[needId] || needId}
                                                         </span>
                                                     ))}
                                                 </div>

@@ -650,13 +650,30 @@ const UpsertProduct = () => {
         >
             <Form form={form} layout="vertical" onFinish={onFinish} autoComplete="off" disabled={loading}>
                 <Row gutter={[16, 0]}>
-                    <Col xs={24} md={24}>
+                    <Col xs={24} md={12}>
                         <Form.Item
                             name="name"
                             label="Tên sản phẩm"
                             rules={[{ required: true, message: 'Vui lòng nhập tên sản phẩm!' }]}
                         >
                             <Input placeholder="Nhập tên sản phẩm" />
+                        </Form.Item>
+                    </Col>
+
+                    <Col xs={24} md={12}>
+                        <Form.Item
+                            name="category"
+                            label="Danh mục"
+                            rules={[{ required: true, message: 'Vui lòng chọn danh mục!' }]}
+                        >
+                            <Select
+                                placeholder="Chọn danh mục"
+                                options={(categories || []).map((c) => ({ value: c._id, label: c.name }))}
+                                showSearch
+                                optionFilterProp="label"
+                                notFoundContent="Chưa có danh mục"
+                                disabled={(categories || []).length === 0}
+                            />
                         </Form.Item>
                     </Col>
 
@@ -692,23 +709,6 @@ const UpsertProduct = () => {
                                 showSearch
                                 optionFilterProp="label"
                                 notFoundContent="Chưa có hãng sản xuất"
-                            />
-                        </Form.Item>
-                    </Col>
-
-                    <Col xs={24} md={12}>
-                        <Form.Item
-                            name="category"
-                            label="Danh mục"
-                            rules={[{ required: true, message: 'Vui lòng chọn danh mục!' }]}
-                        >
-                            <Select
-                                placeholder="Chọn danh mục"
-                                options={(categories || []).map((c) => ({ value: c._id, label: c.name }))}
-                                showSearch
-                                optionFilterProp="label"
-                                notFoundContent="Chưa có danh mục"
-                                disabled={(categories || []).length === 0}
                             />
                         </Form.Item>
                     </Col>
